@@ -64,6 +64,39 @@ void main() {
     expect(find.text('已保存'), findsOneWidget);
   });
 
+  testWidgets('取消删除保留记录，确认后同日重新编辑不会显示旧正文', (tester) async {
+    final repository = InMemoryDreamRepository();
+    final today = DateTime.now();
+    await repository.save(date: today, content: '仅用于测试的记录');
+    await _showEditor(tester, repository);
+
+    Future<void> showConfirmation() async {
+      await tester.tap(find.byKey(const Key('record-more-actions')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete-record-menu-item')));
+      await tester.pumpAndSettle();
+      expect(find.text('删除当天记录？'), findsOneWidget);
+    }
+
+    await showConfirmation();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect((await repository.getByDate(today))?.content, '仅用于测试的记录');
+
+    await showConfirmation();
+    await tester.tap(find.byKey(const Key('confirm-delete-record')));
+    await tester.pumpAndSettle();
+    expect(await repository.getByDate(today), isNull);
+    expect(find.text('当天记录已删除'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await openDreamTextIfPrompted(tester);
+    final field = tester.widget<TextField>(
+      find.byKey(const Key('dream-content-field')),
+    );
+    expect(field.controller?.text, isEmpty);
+  });
+
   testWidgets('保存失败点击重试，输入框保留草稿并重新保存而不是重读旧记录', (tester) async {
     final repository = _FaultInjectingRepository();
     await repository.save(date: DateTime.now(), content: '数据库旧文字');

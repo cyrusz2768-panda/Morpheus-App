@@ -8,11 +8,13 @@ class EditorMenuDrawer extends StatelessWidget {
     super.key,
     required this.canNavigate,
     required this.onOpenReminders,
+    required this.onOpenPrivacy,
     required this.onClose,
   });
 
   final bool canNavigate;
   final VoidCallback onOpenReminders;
+  final VoidCallback onOpenPrivacy;
   final VoidCallback onClose;
 
   @override
@@ -22,8 +24,8 @@ class EditorMenuDrawer extends StatelessWidget {
       // 按手机屏幕比例占据大部分宽度，右侧保留遮罩，便于点击收起。
       width: MediaQuery.sizeOf(context).width * 0.82,
       child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: ListView(
+          padding: EdgeInsets.zero,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 12, 16),
@@ -53,6 +55,16 @@ class EditorMenuDrawer extends StatelessWidget {
               leading: const Icon(Icons.notifications_outlined),
               title: Text(context.l10n.notificationSettings),
               onTap: canNavigate ? onOpenReminders : null,
+            ),
+            ListTile(
+              key: const Key('open-privacy-menu-item'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 8,
+              ),
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: Text(context.l10n.privacyPageTitle),
+              onTap: canNavigate ? onOpenPrivacy : null,
             ),
           ],
         ),

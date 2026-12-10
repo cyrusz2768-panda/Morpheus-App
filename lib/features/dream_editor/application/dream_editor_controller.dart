@@ -41,10 +41,13 @@ class DreamEditorController extends Notifier<DreamEditorState> {
   bool _dateChangeInProgress = false;
   int _loadRequest = 0;
   bool _linkOpenInProgress = false;
+  Completer<void>? _deleteCompletion;
   int get dateRevision => _loadRequest;
   Completer<void>? _imageTask;
   List<DreamImage> _persistedImages = const [];
   bool _hasPendingSelection = false;
+  // 相册或启动恢复异常时，内存里可能没有附件快照，但磁盘日志仍可能存在。
+  bool _imageJournalUncertain = false;
   bool _pendingSelectionCommitted = false;
   Set<String> _pendingImageNames = {};
 
@@ -70,6 +73,8 @@ class DreamEditorController extends Notifier<DreamEditorState> {
       _loadRequest += 1;
       // 仓库写入可能仍在等待系统 IO；页面已经销毁时，导航等待方可以立即
       // 结束并返回失败，而无需等待一个不再影响页面的旧任务。
+      final deletion = _deleteCompletion;
+      if (deletion != null && !deletion.isCompleted) deletion.complete();
       final imageTask = _imageTask;
       if (imageTask != null && !imageTask.isCompleted) imageTask.complete();
       final completion = _saveCompletion;
@@ -90,6 +95,7 @@ class DreamEditorController extends Notifier<DreamEditorState> {
       try {
         pending = await ref.read(imageAttachmentServiceProvider).recover();
       } on Object {
+        _imageJournalUncertain = true;
         failed = true;
       }
       if (!ref.mounted) return;
@@ -123,6 +129,7 @@ class DreamEditorController extends Notifier<DreamEditorState> {
         !state.canEdit ||
         state.isAddingImages ||
         _imageTask != null ||
+        _deleteCompletion != null ||
         state.isAdvancing ||
         _dateChangeInProgress) {
       return;
@@ -144,6 +151,7 @@ class DreamEditorController extends Notifier<DreamEditorState> {
       );
       await _flushSavesOnly();
     } on PlatformException catch (error) {
+      _imageJournalUncertain = true;
       // 用户拒绝系统授权时保持原记录，不叠加 App 自制权限提示。
       if (ref.mounted &&
           !error.code.contains('access_denied') &&
@@ -153,6 +161,7 @@ class DreamEditorController extends Notifier<DreamEditorState> {
         );
       }
     } on Object {
+      _imageJournalUncertain = true;
       if (ref.mounted) {
         state = state.copyWith(
           attachmentError: ref.read(appLocalizationsProvider).imageAddFailed,
@@ -293,6 +302,7 @@ class DreamEditorController extends Notifier<DreamEditorState> {
     if (!ref.mounted ||
         !state.canEdit ||
         _linkOpenInProgress ||
+        _deleteCompletion != null ||
         state.date != DreamEntry.dateOnly(date) ||
         loadRevision != _loadRequest ||
         !isCurrent()) {
@@ -345,6 +355,9 @@ class DreamEditorController extends Notifier<DreamEditorState> {
   /// 期间又输入了新文字，还要确认最后一版也保存成功，才能离开当前日期。
   /// 保存失败返回 false，保留草稿和错误提示，由用户决定何时重试。
   Future<bool> flushPendingSave() async {
+    // 已确认的删除先完成，通知或切页再读取结果，避免同时改写同一天。
+    final deletion = _deleteCompletion;
+    if (deletion != null) await deletion.future;
     // 相册返回、文件复制与保存完成前，导航必须等候，不能把结果附到另一日期。
     final task = _imageTask;
     if (task != null) await task.future;
@@ -385,7 +398,10 @@ class DreamEditorController extends Notifier<DreamEditorState> {
   /// 同一时间只接受一次切换。保存失败时不改日期、不清空草稿；新日期读取
   /// 失败时则显示该日期的只读错误状态，可继续使用现有“重试”按钮恢复。
   Future<bool> selectDate(DateTime date) async {
-    if (!ref.mounted || state.isLoading || _dateChangeInProgress) {
+    if (!ref.mounted ||
+        state.isLoading ||
+        _dateChangeInProgress ||
+        _deleteCompletion != null) {
       return false;
     }
     final normalizedDate = DreamEntry.dateOnly(date);
@@ -501,7 +517,12 @@ class DreamEditorController extends Notifier<DreamEditorState> {
   /// 步骤导航也必须等待磁盘确认。失败留在原步骤，重试始终写当前草稿。
   /// isAdvancing 防止连点；IO 期间正文仍可接收输入法最后一段回调并排队保存。
   Future<void> moveTo(DailyRecordStep step, {DailyFeedback? feedback}) async {
-    if (!ref.mounted || !state.canEdit || state.isAdvancing) return;
+    if (!ref.mounted ||
+        !state.canEdit ||
+        state.isAdvancing ||
+        _deleteCompletion != null) {
+      return;
+    }
     final date = state.date;
     final request = _loadRequest;
     state = state.copyWith(isAdvancing: true);
@@ -536,6 +557,77 @@ class DreamEditorController extends Notifier<DreamEditorState> {
     DailyRecordStep.summary,
     feedback: state.feedback.copyWith(completed: true),
   );
+
+  /// 删除当前日期的完整记录。先收尾旧保存及相册恢复日志，再锁住编辑并删行。
+  /// 失败时保留当前内容；下一次删除必须重新确认，后台保存不重试删除操作。
+  Future<bool> deleteCurrentRecord({
+    required DateTime date,
+    required int loadRevision,
+  }) async {
+    if (!ref.mounted ||
+        !state.canDeleteRecord ||
+        _deleteCompletion != null ||
+        _dateChangeInProgress ||
+        state.isAdvancing ||
+        _imageTask != null ||
+        _linkOpenInProgress ||
+        state.date != DreamEntry.dateOnly(date) ||
+        loadRevision != _loadRequest) {
+      return false;
+    }
+
+    final completion = Completer<void>();
+    _deleteCompletion = completion;
+    try {
+      // 公共 flush 会等待删除完成。这里直接等写入队列，避免自身等待自身。
+      do {
+        if (!await _flushSavesOnly() || !ref.mounted) return false;
+      } while (state.hasPendingSave || _saveInProgress);
+
+      // 最后一次检查与锁住编辑之间没有 await，迟到的输入无法重新建行。
+      final images = _persistedImages;
+      final imageService = ref.read(imageAttachmentServiceProvider);
+      state = state.copyWith(isDeleting: true, clearError: true);
+      if (_hasPendingSelection || _imageJournalUncertain) {
+        // 已保存的选图由保存流程确认；若此前相册或恢复异常，显式检查并只
+        // 清除所选日期的日志。不能让启动恢复在数据库删除后重新建行。
+        await imageService.completeSelection(date);
+        if (!ref.mounted) return false;
+        _hasPendingSelection = false;
+        _pendingSelectionCommitted = false;
+      }
+      await ref.read(dreamRepositoryProvider).deleteByDate(date);
+      _persistedImages = const [];
+
+      // 只清理 DB 已不再引用的私有副本；不访问用户相册里的原图。
+      if (images.isNotEmpty) {
+        try {
+          await imageService.removeFiles(images);
+        } on Object {
+          // 文件系统异常可能留下孤立文件，不应把已删除的数据库记录说成仍存在。
+        }
+      }
+      if (ref.mounted) {
+        // 日期不变也要推进版本：以前打开的附件表单不能把旧内容写回来。
+        _loadRequest++;
+        state = DreamEditorState(date: state.date, isLoading: false);
+      }
+      return true;
+    } on Object {
+      if (ref.mounted) {
+        state = state.copyWith(
+          isDeleting: false,
+          saveStatus: DreamSaveStatus.failed,
+          errorMessage: ref.read(appLocalizationsProvider).deleteRecordFailed,
+          failure: DreamEditorFailure.delete,
+        );
+      }
+      return false;
+    } finally {
+      _deleteCompletion = null;
+      if (!completion.isCompleted) completion.complete();
+    }
+  }
 
   /// Immediately persists the latest content.
   ///
@@ -678,6 +770,7 @@ class DreamEditorController extends Notifier<DreamEditorState> {
       case DreamEditorFailure.save:
         // 直接保存当前 state.content，不读取磁盘，所以草稿不会被旧记录覆盖。
         await saveNow();
+      case DreamEditorFailure.delete:
       case null:
         return;
     }

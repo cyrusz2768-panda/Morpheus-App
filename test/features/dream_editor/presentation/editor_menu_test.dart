@@ -118,6 +118,23 @@ void main() {
     expect(find.byKey(const Key('dream-content-field')), findsOneWidget);
   });
 
+  testWidgets('隐私页打开前保存草稿，返回后抽屉不遮住编辑器', (tester) async {
+    store.settings = ReminderSettings(noticeSeen: true, menuHintSeen: true);
+    await showApp(tester);
+    final controller = container.read(dreamEditorControllerProvider.notifier);
+    await openMenu(tester);
+    // 直接提交文字回调，模拟切页前最后一段输入法内容尚在保存队列中。
+    controller.contentChanged('人工草稿');
+    await tester.tap(find.byKey(const Key('open-privacy-menu-item')));
+    await tester.pumpAndSettle();
+    expect(find.text('隐私与数据'), findsOneWidget);
+    expect((await dreams.getByDate(DateTime.now()))?.content, '人工草稿');
+    expect(notifications.requests, 0);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(isDrawerOpen(tester), isFalse);
+  });
+
   testWidgets('首次入口说明包含真实菜单图标，关闭时只记住菜单说明而不申请权限', (tester) async {
     store.settings = ReminderSettings(hour: 7, minute: 35);
     await showApp(tester);

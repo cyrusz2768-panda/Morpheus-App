@@ -8,6 +8,7 @@ import 'package:morpheus/features/dream_editor/presentation/dream_editor_page.da
 import 'package:morpheus/features/dream_history/presentation/dream_history_page.dart';
 import 'package:morpheus/features/dream_search/presentation/dream_search_page.dart';
 import 'package:morpheus/features/dream_statistics/presentation/dream_statistics_page.dart';
+import 'package:morpheus/features/privacy/presentation/privacy_page.dart';
 import 'package:morpheus/features/reminders/presentation/reminder_settings_page.dart';
 import 'package:morpheus/l10n/app_text.dart';
 
@@ -94,6 +95,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/reminders',
         name: 'reminder-settings',
         builder: (context, state) => const ReminderSettingsPage(),
+      ),
+      GoRoute(
+        path: '/privacy',
+        name: 'privacy',
+        builder: (context, state) => const PrivacyPage(),
       ),
     ],
   );
