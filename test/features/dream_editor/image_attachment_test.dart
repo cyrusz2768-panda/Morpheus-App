@@ -353,6 +353,61 @@ void main() {
       expect(service.removed.single.fileName, image.fileName);
     });
 
+    test('相册异常留下恢复日志时，只有先清除日志才能删除整日', () async {
+      final date = container.read(dreamEditorControllerProvider).date;
+      controller.contentChanged('人工文字');
+      service.fail = true;
+      await controller.addImage();
+      service.pending = PendingImageSelection(date, [image]);
+      service.ackFails = true;
+      expect(
+        await controller.deleteCurrentRecord(
+          date: date,
+          loadRevision: controller.dateRevision,
+        ),
+        isFalse,
+      );
+      expect(await repo.getByDate(date), isNotNull);
+      expect(service.pending, isNotNull);
+
+      service.ackFails = false;
+      expect(
+        await controller.deleteCurrentRecord(
+          date: date,
+          loadRevision: controller.dateRevision,
+        ),
+        isTrue,
+      );
+      expect(await repo.getByDate(date), isNull);
+      expect(await service.recover(), isNull);
+    });
+
+    test('删除整日时 DB 失败不清附件，成功才清理私有图片', () async {
+      final date = DateTime.now();
+      await controller.addImage();
+      repo.fail = true;
+      expect(
+        await controller.deleteCurrentRecord(
+          date: date,
+          loadRevision: controller.dateRevision,
+        ),
+        isFalse,
+      );
+      expect(service.removed, isEmpty);
+      expect((await repo.getByDate(date))?.images, [image]);
+
+      repo.fail = false;
+      expect(
+        await controller.deleteCurrentRecord(
+          date: date,
+          loadRevision: controller.dateRevision,
+        ),
+        isTrue,
+      );
+      expect(await repo.getByDate(date), isNull);
+      expect(service.removed.single.fileName, image.fileName);
+    });
+
     test('清空正文仍保留图；删最后图片时反馈和完成标记不受损', () async {
       await controller.addImage();
       controller.contentChanged('');
@@ -425,6 +480,7 @@ class ImageTestService implements IImageAttachmentService {
   @override
   Future<void> completeSelection(DateTime date) async {
     if (ackFails) throw StateError('人工日志确认故障');
+    if (pending?.date == DreamEntry.dateOnly(date)) pending = null;
     completed++;
   }
 

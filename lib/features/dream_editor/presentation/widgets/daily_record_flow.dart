@@ -39,7 +39,7 @@ class DailyRecordFlow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     // 读取失败仍显示禁用编辑框和外层重试入口，不能把读取失败当作新的一天。
-    if (!state.canEdit) return _contentStep(context);
+    if (state.failure == DreamEditorFailure.load) return _contentStep(context);
     switch (state.step) {
       case DailyRecordStep.mood:
         return _question(context, l.dailyMoodQuestion, [

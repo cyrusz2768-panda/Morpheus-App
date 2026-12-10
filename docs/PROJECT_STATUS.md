@@ -1,6 +1,6 @@
 # 项目状态与新对话交接
 
-更新日期：2026-11-14。项目：夜行者 / Morpheus。本文记录当前状态；历史过程见 [开发日志](Log.md)，长期执行规则见 [AGENTS.md](../AGENTS.md)。后续任务结束时更新本文，不依赖旧聊天才能继续开发。
+更新日期：2026-12-10。项目：夜行者 / Morpheus。本文记录当前状态；历史过程见 [开发日志](Log.md)，长期执行规则见 [AGENTS.md](../AGENTS.md)。后续任务结束时更新本文，不依赖旧聊天才能继续开发。
 
 ## 1. 当前结论
 
@@ -17,6 +17,9 @@
 | M5 | 真机回归、隐私完善与首轮内测发布 | 未完成；UI 打磨、正式身份与签名仍待安排 |
 
 ## 2. 代码与交付基线
+
+- **2026-12-10 本地待验证**：基于 `e20af6c` 开发单日完整删除和「隐私与数据」，不涉及依赖、数据库迁移或系统备份配置变更。删除与隐私页分块开发后统一审查。下一步优先完善备份恢复，再做双端真机回归与内测准备，见[后续开发计划](NEXT_DEVELOPMENT_PLAN.md)。
+- 本轮 `git diff --check` 通过；22 个新增中文资源键无重复，均有语境与代码引用，新增计划文档链接可解析。环境未找到 Flutter / Dart SDK，未运行生成、格式检查、静态分析、Flutter 测试、双端构建或人工验收；未提交到远程，未触发 CI。
 
 - **图片导出与分享已发布main（2026-11-14）**：连接器提交[`0beb8db`](https://github.com/cyrusz2768-panda/Morpheus-App/commit/0beb8db4e2795356b0086eb90aa70dbaac430f0a)，父提交`a5a8010`；完整树`fb8c84ba549c34051da103c46da0ed912caab30a`与本地交付`f9a9075`一致，188文件逐项blob SHA及mode核对通过。更新分支检查预期旧SHA，未强推、创建PR或命令行推送。原本地历史保留在`codex/dream-image-export`，本地main已对齐远程准确提交对象。
 - [GitHub Actions 43565751418](https://github.com/cyrusz2768-panda/Morpheus-App/actions/runs/43565751418)全部通过，含依赖恢复、本地化/Drift生成、格式、静态分析与测试。CI不含双端原生构建或人工验收；沿用用户验收`4becaec`的315项本机测试及双端构建。本次后续仅补发布记录，交付时再次核对文档补交的远程树与CI。
@@ -86,7 +89,7 @@
 - 历史 PR：[#2 工程与 SQLite](https://github.com/cyrusz2768-panda/Morpheus-App/pull/2)、[#3 日期与历史](https://github.com/cyrusz2768-panda/Morpheus-App/pull/3)、[#4 每日提醒](https://github.com/cyrusz2768-panda/Morpheus-App/pull/4) 已合并；[#5 月历与菜单](https://github.com/cyrusz2768-panda/Morpheus-App/pull/5) 创建后检查通过。
 - 本次交接整理以已验证的 #5 功能基线及交接文档为内容，直接整合到 `main` 交付。以后先核对实时 Git / GitHub 状态，不依据本文假定 PR 仍开放或提交号永远不变。
 - 原始分步提交保存在本地 `backup/*-reviewed-*` 分支，不是另一套工程；保留以便追溯，不必重复开发或重复上传。
-- 当前协作约定自 2026-11-08 生效：**完成开发 → 必要检查通过 → 本地整合到 `main` → `git push origin main`**，不默认创建 PR 或等待 partner 审核。
+- 当前协作约定自 2026-11-14 生效：**完成开发 → 必要检查通过 → 本地整合到 `main` → 已授权连接器发布 → 核对远程树与 CI**，不默认创建 PR 或等待 partner 审核。
 
 ## 3. 已实现内容与代码入口
 

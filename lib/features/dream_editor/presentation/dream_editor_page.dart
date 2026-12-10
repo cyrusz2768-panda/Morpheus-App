@@ -54,7 +54,12 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
     // closeDrawer 只关闭抽屉，不会误把编辑器路由 pop 掉。设置导航继续沿用
     // 原有的保存等待和失败保护，避免搬动入口时改变正文的保存行为。
     _scaffoldKey.currentState?.closeDrawer();
-    unawaited(_openReminders());
+    unawaited(_openMenuDestination('/reminders'));
+  }
+
+  void _openPrivacyFromMenu() {
+    _scaffoldKey.currentState?.closeDrawer();
+    unawaited(_openMenuDestination('/privacy'));
   }
 
   bool _canShowMenuHint(ReminderState reminder) {
@@ -98,7 +103,7 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
     if (mounted && openMenu == true) _openMenu();
   }
 
-  Future<void> _openReminders() async {
+  Future<void> _openMenuDestination(String route) async {
     if (_isNavigating) return;
     final activity = ref.read(navigationActivityProvider.notifier);
     final token = activity.begin();
@@ -106,8 +111,7 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
     FocusScope.of(context).unfocus();
     setState(() => _isNavigating = true);
     try {
-      // 与打开历史一样，离开编辑页前等待最新草稿。权限弹窗可能让 App
-      // 进入 inactive 状态，所以先确保正文已经保存，再处理提醒设置。
+      // 从抽屉进入次级页面也沿用草稿保护；保存失败就留在编辑器。
       do {
         final saved = await ref
             .read(dreamEditorControllerProvider.notifier)
@@ -118,7 +122,7 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
           return;
         }
       } while (ref.read(dreamEditorControllerProvider).hasPendingSave);
-      await context.push<void>('/reminders');
+      await context.push<void>(route);
     } finally {
       activity.end(token);
       if (mounted) setState(() => _isNavigating = false);
@@ -243,6 +247,66 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
     if (mounted && !selected) _showNavigationFailure();
   }
 
+  Future<void> _deleteRecord(DateTime date, int revision) async {
+    if (_isNavigating) return;
+    final controller = ref.read(dreamEditorControllerProvider.notifier);
+    if (!ref.read(dreamEditorControllerProvider).canDeleteRecord ||
+        controller.dateRevision != revision) {
+      return;
+    }
+    final activity = ref.read(navigationActivityProvider.notifier);
+    final token = activity.begin();
+    if (token == null) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _isNavigating = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: Text(dialogContext.l10n.deleteRecordTitle),
+          content: Text(
+            dialogContext.l10n.deleteRecordMessage(
+              dialogContext.l10n.dreamDate(date.year, date.month, date.day),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(dialogContext.l10n.cancel),
+            ),
+            TextButton(
+              key: const Key('confirm-delete-record'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(
+                dialogContext.l10n.delete,
+                style: TextStyle(
+                  color: Theme.of(dialogContext).colorScheme.error,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || !activity.isCurrent(token) || confirmed != true) return;
+      final deleted = await controller.deleteCurrentRecord(
+        date: date,
+        loadRevision: revision,
+      );
+      if (!mounted || !activity.isCurrent(token)) return;
+      if (deleted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.recordDeleted)),
+        );
+      } else {
+        _showNavigationFailure();
+      }
+    } finally {
+      activity.end(token);
+      if (mounted) setState(() => _isNavigating = false);
+    }
+  }
+
   Future<void> _openExport() async {
     if (_isNavigating || !ref.read(dreamEditorControllerProvider).canEdit) {
       return;
@@ -340,12 +404,13 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
   @override
   Widget build(BuildContext context) {
     ref.watch(navigationActivityProvider);
+    final editorState = ref.watch(dreamEditorControllerProvider);
     final navigationBusy =
         _isNavigating ||
         ref.read(navigationActivityProvider.notifier).isBusy ||
-        (ref.watch(dreamEditorControllerProvider).isAdvancing ||
-            ref.watch(dreamEditorControllerProvider).isAddingImages);
-    final editorState = ref.watch(dreamEditorControllerProvider);
+        editorState.isAdvancing ||
+        editorState.isAddingImages ||
+        editorState.isDeleting;
     final editorController = ref.read(dreamEditorControllerProvider.notifier);
     final dateRevision = editorController.dateRevision;
     _textController.onLinkTap = editorState.canEdit && !navigationBusy
@@ -373,7 +438,12 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
       final loadingJustFinished =
           previous?.isLoading == true && next.isLoading == false;
 
-      if (loadingJustFinished && _textController.text != next.content) {
+      final deletionJustFinished =
+          previous?.isDeleting == true &&
+          !next.isDeleting &&
+          next.failure == null;
+      if ((loadingJustFinished || deletionJustFinished) &&
+          _textController.text != next.content) {
         _textController.value = TextEditingValue(
           text: next.content,
           selection: TextSelection.collapsed(offset: next.content.length),
@@ -387,6 +457,7 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
       drawer: EditorMenuDrawer(
         canNavigate: !navigationBusy && !editorState.isLoading,
         onOpenReminders: _openRemindersFromMenu,
+        onOpenPrivacy: _openPrivacyFromMenu,
         onClose: () => _scaffoldKey.currentState?.closeDrawer(),
       ),
       onDrawerChanged: (isOpen) {
@@ -432,12 +503,28 @@ class _DreamEditorPageState extends ConsumerState<DreamEditorPage>
             tooltip: context.l10n.recordMoreActions,
             enabled: !navigationBusy && editorState.canEdit,
             icon: const Icon(Icons.more_horiz),
-            onSelected: (_) => unawaited(_openExport()),
+            onSelected: (action) {
+              if (action == 'full') {
+                unawaited(_openExport());
+              } else if (action == 'delete:$dateRevision') {
+                unawaited(_deleteRecord(editorState.date, dateRevision));
+              }
+            },
             itemBuilder: (context) => [
               PopupMenuItem(
                 value: 'full',
                 child: Text(context.l10n.shareFullRecord),
               ),
+              if (editorState.canDeleteRecord)
+                PopupMenuItem(
+                  key: const Key('delete-record-menu-item'),
+                  // 菜单打开后也可能收到切日通知，确认必须使用弹出时的日期。
+                  value: 'delete:$dateRevision',
+                  child: Text(
+                    context.l10n.deleteRecord,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
             ],
           ),
         ],
@@ -493,7 +580,8 @@ class _EditorBody extends StatelessWidget {
     // 正文页的保存状态也参与文档排版，图片增高时不能仍悬在图片前面。
     // 分类/评分等其他步骤维持既有的固定保存提示，不扩大此次 UI 调整范围。
     final statusFollowsContent =
-        state.step == DailyRecordStep.content || !state.canEdit;
+        state.step == DailyRecordStep.content ||
+        state.failure == DreamEditorFailure.load;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -556,28 +644,33 @@ class _SaveStatusLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, label, color) = switch (state.saveStatus) {
-      DreamSaveStatus.idle => (
+    final (icon, label, color) = switch ((state.isDeleting, state.saveStatus)) {
+      (true, _) => (
+        Icons.sync,
+        context.l10n.deleteRecordInProgress,
+        Theme.of(context).colorScheme.primary,
+      ),
+      (false, DreamSaveStatus.idle) => (
         Icons.edit_note,
         context.l10n.saveIdle,
         Theme.of(context).colorScheme.onSurfaceVariant,
       ),
-      DreamSaveStatus.unsaved => (
+      (false, DreamSaveStatus.unsaved) => (
         Icons.schedule,
         context.l10n.savePending,
         Theme.of(context).colorScheme.tertiary,
       ),
-      DreamSaveStatus.saving => (
+      (false, DreamSaveStatus.saving) => (
         Icons.sync,
         context.l10n.saveInProgress,
         Theme.of(context).colorScheme.primary,
       ),
-      DreamSaveStatus.saved => (
+      (false, DreamSaveStatus.saved) => (
         Icons.check_circle_outline,
         context.l10n.saveComplete,
         Theme.of(context).colorScheme.primary,
       ),
-      DreamSaveStatus.failed => (
+      (false, DreamSaveStatus.failed) => (
         Icons.error_outline,
         state.errorMessage ?? context.l10n.operationFailed,
         Theme.of(context).colorScheme.error,
@@ -597,7 +690,8 @@ class _SaveStatusLine extends StatelessWidget {
             ).textTheme.bodySmall?.copyWith(color: color),
           ),
         ),
-        if (state.saveStatus == DreamSaveStatus.failed)
+        if (state.saveStatus == DreamSaveStatus.failed &&
+            state.failure != DreamEditorFailure.delete)
           TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
       ],
     );

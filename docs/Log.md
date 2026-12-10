@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-10
+
+- 基于 `e20af6c` 分块开发单日删除和隐私说明，保留现有主题。删除确认明确日期及范围；删除等候在途写入，失败保留记录，数据库成功后清理应用私有图片副本。隐私页说明系统备份、权限及分享边界，不更改系统备份设置。
+- 新增删除与隐私相关回归用例，待 Flutter 环境运行；当前 Linux 环境无 Flutter / Dart，未执行资源生成、测试、分析、构建或人工验收。未发布。后续步骤见[开发计划](NEXT_DEVELOPMENT_PLAN.md)。
+
 ## 2026-11-14
 
 - 图片导出与分享通过已授权连接器发布为[`0beb8db`](https://github.com/cyrusz2768-panda/Morpheus-App/commit/0beb8db4e2795356b0086eb90aa70dbaac430f0a)，父提交`a5a8010`。完整树`fb8c84ba549c34051da103c46da0ed912caab30a`与本地`f9a9075`一致，188文件逐项SHA/mode匹配；检查预期旧SHA后更新main，未强推/创建PR/命令行推送。[Actions 43565751418](https://github.com/cyrusz2768-panda/Morpheus-App/actions/runs/43565751418)全部通过。本地原历史保留在`codex/dream-image-export`，main已对齐远程准确对象。此后仅补发布记录，再核对最终远程树与CI；未重新构建或操作模拟器，沿用`4becaec`验收证据。

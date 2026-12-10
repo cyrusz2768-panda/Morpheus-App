@@ -26,7 +26,7 @@ enum DreamSaveStatus {
 ///
 /// 二者都可以显示“重试”，但不能执行同一个动作：读取失败时重新读取；
 /// 保存失败时只能重写当前草稿，否则重新加载旧记录会覆盖用户还没存好的文字。
-enum DreamEditorFailure { load, save }
+enum DreamEditorFailure { load, save, delete }
 
 /// Immutable state rendered by the dream editor page.
 ///
@@ -44,6 +44,7 @@ class DreamEditorState {
     this.step = DailyRecordStep.mood,
     this.isAdvancing = false,
     this.isLoading = true,
+    this.isDeleting = false,
     this.saveStatus = DreamSaveStatus.idle,
     this.errorMessage,
     this.failure,
@@ -59,13 +60,26 @@ class DreamEditorState {
   final DailyRecordStep step;
   final bool isAdvancing;
   final bool isLoading;
+  final bool isDeleting;
   final DreamSaveStatus saveStatus;
   final String? errorMessage;
   final DreamEditorFailure? failure;
 
   /// 数据没有成功读出前，空白编辑框不代表“数据库里没有记录”。
   /// 此时禁止编辑，避免把磁盘上的既有梦境误当成空记录覆盖或删除。
-  bool get canEdit => !isLoading && failure != DreamEditorFailure.load;
+  bool get canEdit =>
+      !isLoading && !isDeleting && failure != DreamEditorFailure.load;
+
+  // 评分、状态或完成标记也可以构成一条记录，不要求用户写过正文。
+  bool get canDeleteRecord =>
+      canEdit &&
+      (content.trim().isNotEmpty ||
+          feedback.hasData ||
+          feedback.completed ||
+          images.isNotEmpty ||
+          links.isNotEmpty ||
+          hasPendingSave ||
+          failure == DreamEditorFailure.delete);
 
   /// 页面进入后台时可以据此尝试尽快提交草稿。
   /// 正在保存也算未完成，不能把“请求已经发出”误认为“已经写入磁盘”。
@@ -87,6 +101,7 @@ class DreamEditorState {
     DailyRecordStep? step,
     bool? isAdvancing,
     bool? isLoading,
+    bool? isDeleting,
     DreamSaveStatus? saveStatus,
     String? errorMessage,
     DreamEditorFailure? failure,
@@ -105,6 +120,7 @@ class DreamEditorState {
       step: step ?? this.step,
       isAdvancing: isAdvancing ?? this.isAdvancing,
       isLoading: isLoading ?? this.isLoading,
+      isDeleting: isDeleting ?? this.isDeleting,
       saveStatus: saveStatus ?? this.saveStatus,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       // “清除错误”必须同时清除错误类型，不能只把提示文字隐藏。

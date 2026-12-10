@@ -1009,5 +1009,98 @@
   "exportImageLabel": "梦境长图预览",
   "@exportImageLabel": {
     "description": "预览图读屏说明，可滚动和双指缩放"
+  },
+  "deleteRecord": "删除当天记录",
+  "@deleteRecord": {
+    "description": "记录页更多操作菜单中的不可逆删除入口"
+  },
+  "delete": "删除",
+  "@delete": {
+    "description": "确认删除当天记录的破坏性操作按钮"
+  },
+  "deleteRecordTitle": "删除当天记录？",
+  "@deleteRecordTitle": {
+    "description": "记录删除确认弹窗标题"
+  },
+  "deleteRecordMessage": "将删除 {date} 的文字、睡眠反馈、链接和应用内图片附件。删除后无法在应用内恢复，不会移除相册原图或已经导出的副本。",
+  "@deleteRecordMessage": {
+    "description": "确认删除记录，说明影响范围；date 是本地化日期",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "recordDeleted": "当天记录已删除",
+  "@recordDeleted": {
+    "description": "删除成功并重置当天记录流程后的即时反馈"
+  },
+  "deleteRecordInProgress": "正在删除记录…",
+  "@deleteRecordInProgress": {
+    "description": "确认后数据库删除和应用内附件清理仍在进行时显示"
+  },
+  "deleteRecordFailed": "未能删除记录，内容已保留。你可以从更多操作重新发起删除。",
+  "@deleteRecordFailed": {
+    "description": "数据库删除失败，要求用户重新发起并确认，不会自动重试删除"
+  },
+  "privacyPageTitle": "隐私与数据",
+  "@privacyPageTitle": {
+    "description": "隐私与数据说明页标题及菜单入口"
+  },
+  "privacyIntroTitle": "你的梦境记录保存在这台设备上。",
+  "@privacyIntroTitle": {
+    "description": "隐私说明页开头摘要标题"
+  },
+  "privacyIntroBody": "目前应用没有把梦境内容上传到自有服务器的功能。以下说明的是当前版本的本地存储和系统功能边界。",
+  "@privacyIntroBody": {
+    "description": "隐私说明页开头摘要；只描述当前实现，不承诺未来功能"
+  },
+  "privacyLocalStorageTitle": "本地存储",
+  "@privacyLocalStorageTitle": {
+    "description": "隐私说明页本地存储分节标题"
+  },
+  "privacyLocalStorageBody": "梦境文字、反馈、图片与链接记录保存在应用私有目录的本地数据库和文件中；提醒设置保存在应用私有配置文件中。卸载应用或清除应用数据可能会移除这些本地数据。",
+  "@privacyLocalStorageBody": {
+    "description": "隐私说明页本地存储边界"
+  },
+  "privacyEncryptionTitle": "数据库保护",
+  "@privacyEncryptionTitle": {
+    "description": "隐私说明页数据库保护分节标题"
+  },
+  "privacyEncryptionBody": "当前 SQLite 数据库没有加密。设备上的应用私有目录不等同于数据库加密；请结合设备锁屏和系统账户安全保护设备。",
+  "@privacyEncryptionBody": {
+    "description": "明确说明数据库当前未加密，不暗示加密功能"
+  },
+  "privacyBackupTitle": "系统备份",
+  "@privacyBackupTitle": {
+    "description": "隐私说明页系统备份分节标题"
+  },
+  "privacyBackupBody": "应用不提供云同步或备份恢复。系统可能按设备和账户设置将应用数据纳入系统备份；卸载或换机前，不要把系统备份当作应用内可恢复的副本。",
+  "@privacyBackupBody": {
+    "description": "系统备份的配置现状与边界；不承诺应用自身备份或恢复"
+  },
+  "privacyPermissionsTitle": "权限按需使用",
+  "@privacyPermissionsTitle": {
+    "description": "隐私说明页权限分节标题"
+  },
+  "privacyPermissionsBody": "通知权限只在你启用提醒并需要时请求；选择图片时使用系统相册选择能力，保存导出长图时才按平台规则使用相册写入能力。查看预览或打开系统分享面板本身不请求相册权限。",
+  "@privacyPermissionsBody": {
+    "description": "说明通知和相册权限在各操作需要时使用"
+  },
+  "privacyExternalDataTitle": "外部链接与系统分享",
+  "@privacyExternalDataTitle": {
+    "description": "隐私说明页外部数据分节标题"
+  },
+  "privacyExternalDataBody": "打开记录中的链接会把网址交给系统浏览器、App 内网页视图或相应音乐应用。分享记录时，长图会交给系统分享面板及你选择的接收应用；接收应用可能按其自身规则处理内容。应用不记录接收人，也无法确认接收方是否已发送。",
+  "@privacyExternalDataBody": {
+    "description": "系统浏览器、音乐应用及分享接收方处理数据的边界"
+  },
+  "privacyTempExportTitle": "临时导出文件",
+  "@privacyTempExportTitle": {
+    "description": "隐私说明页临时导出文件分节标题"
+  },
+  "privacyTempExportBody": "保存或分享长图时，应用会生成临时文件。保存到相册的操作结束后会尝试清理临时文件；分享用的临时文件不会立即删除，后续导出时会尝试清理超过一天的旧文件。",
+  "@privacyTempExportBody": {
+    "description": "长图导出临时文件位置和清理行为"
   }
 }

@@ -115,6 +115,115 @@ void main() {
       );
     });
 
+    test('删除等待正在保存的草稿，锁定编辑且不会被迟到的保存重建', () async {
+      final repository = _ScriptedRepository();
+      final container = await _loadedContainer(repository);
+      addTearDown(container.dispose);
+      final controller = container.read(dreamEditorControllerProvider.notifier);
+      final date = container.read(dreamEditorControllerProvider).date;
+      final revision = controller.dateRevision;
+      final saveGate = Completer<void>();
+      final deleteGate = Completer<void>();
+      repository.nextSaveGate = saveGate;
+      repository.deleteGate = deleteGate;
+
+      controller.contentChanged('准备删掉的草稿');
+      final saving = controller.saveNow();
+      final deletion = controller.deleteCurrentRecord(
+        date: date,
+        loadRevision: revision,
+      );
+      expect(repository.deleteCount, 0);
+      saveGate.complete();
+      await saving;
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.deleteCount, 1);
+      expect(container.read(dreamEditorControllerProvider).canEdit, isFalse);
+      controller.contentChanged('迟到的输入');
+      await controller.saveNow();
+      deleteGate.complete();
+
+      expect(await deletion, isTrue);
+      expect(controller.dateRevision, greaterThan(revision));
+      expect(await controller.flushPendingSave(), isTrue);
+      expect(await repository.storage.getByDate(date), isNull);
+      expect(repository.saveAttempts, ['准备删掉的草稿']);
+      expect(container.read(dreamEditorControllerProvider).content, isEmpty);
+    });
+
+    test('删除失败保留草稿，保存和通用重试不执行删除', () async {
+      final repository = _ScriptedRepository()..deleteFails = true;
+      final container = await _loadedContainer(repository);
+      addTearDown(container.dispose);
+      final controller = container.read(dreamEditorControllerProvider.notifier);
+      final date = container.read(dreamEditorControllerProvider).date;
+      controller.contentChanged('失败后保留这段内容');
+      expect(
+        await controller.deleteCurrentRecord(
+          date: date,
+          loadRevision: controller.dateRevision,
+        ),
+        isFalse,
+      );
+      final state = container.read(dreamEditorControllerProvider);
+      expect(state.content, '失败后保留这段内容');
+      expect(state.failure, DreamEditorFailure.delete);
+      await controller.saveNow();
+      await controller.retryLastOperation();
+      expect(await controller.flushPendingSave(), isTrue);
+      expect(repository.deleteCount, 1);
+      expect(await repository.storage.getByDate(date), isNotNull);
+    });
+
+    test('只有睡眠反馈的历史日也能删除，其他日期不受影响', () async {
+      final repository = _ScriptedRepository();
+      final date = DateTime(2026, 11, 12);
+      final otherDate = DateTime(2026, 11, 13);
+      await repository.storage.save(
+        date: date,
+        content: '',
+        feedback: const DailyFeedback(sleepScore: 4),
+      );
+      await repository.storage.save(date: otherDate, content: '另一日');
+      final container = await _loadedContainer(repository);
+      addTearDown(container.dispose);
+      final controller = container.read(dreamEditorControllerProvider.notifier);
+      expect(await controller.selectDate(date), isTrue);
+      expect(
+        container.read(dreamEditorControllerProvider).canDeleteRecord,
+        isTrue,
+      );
+      expect(
+        await controller.deleteCurrentRecord(
+          date: date,
+          loadRevision: controller.dateRevision,
+        ),
+        isTrue,
+      );
+      expect(await repository.storage.getByDate(date), isNull);
+      expect((await repository.storage.getByDate(otherDate))?.content, '另一日');
+    });
+
+    test('旧日期的确认即使切回同一天也不得生效', () async {
+      final repository = _ScriptedRepository();
+      await repository.storage.save(date: DateTime.now(), content: '保留记录');
+      final container = await _loadedContainer(repository);
+      addTearDown(container.dispose);
+      final controller = container.read(dreamEditorControllerProvider.notifier);
+      final date = container.read(dreamEditorControllerProvider).date;
+      final oldRevision = controller.dateRevision;
+      await controller.selectDate(DateTime(date.year, date.month, date.day - 1));
+      await controller.selectDate(date);
+      expect(
+        await controller.deleteCurrentRecord(
+          date: date,
+          loadRevision: oldRevision,
+        ),
+        isFalse,
+      );
+      expect(repository.deleteCount, 0);
+    });
+
     test('清空文字按删除处理，而不是保存一条空白记录', () async {
       final repository = _ScriptedRepository();
       await repository.storage.save(date: DateTime.now(), content: '准备删除');
@@ -417,6 +526,8 @@ class _ScriptedRepository implements DreamRepository {
   int savesToFail;
   int readCount = 0;
   int deleteCount = 0;
+  bool deleteFails = false;
+  Completer<void>? deleteGate;
   int _activeWrites = 0;
   int maximumConcurrentWrites = 0;
   final List<String> saveAttempts = [];
@@ -477,6 +588,9 @@ class _ScriptedRepository implements DreamRepository {
   @override
   Future<void> deleteByDate(DateTime date) async {
     deleteCount += 1;
+    final gate = deleteGate;
+    if (gate != null) await gate.future;
+    if (deleteFails) throw StateError('测试用删除故障');
     await storage.deleteByDate(date);
   }
 }
